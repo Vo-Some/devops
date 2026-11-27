@@ -1,4 +1,4 @@
-// Simple module tested in CI
+// Simple module tested in CI (practice 6: cache test)
 function greet(name) {
   return `Hello, ${name}!`;
 }

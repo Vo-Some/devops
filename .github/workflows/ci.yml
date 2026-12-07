@@ -4,8 +4,31 @@ on:
   push:
     branches: [main]
 
+env:
+  IMAGE: ghcr.io/vo-some/devops-pyapp   # імʼя в GHCR має бути в нижньому регістрі
+
 jobs:
-  build-and-test:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Практична №6: збірка Node-проєкту + артефакт
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm install
+      - run: npm run build
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-files
+          path: dist/
+      # Практична №13: перевіряємо, що Docker-образ Python-застосунку збирається
+      - name: Build Python app image
+        run: docker build -t pyapp:ci ./pyapp
+
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,9 +38,30 @@ jobs:
           cache: 'npm'
       - run: npm install
       - run: npm test
-      - run: npm run build
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/setup-python@v5
         with:
-          name: dist-files
-          path: dist/
+          python-version: '3.12'
+      - name: Python tests (pytest)
+        working-directory: pyapp
+        run: |
+          pip install -r requirements.txt -r requirements-dev.txt
+          pytest -v
+
+  deploy:
+    needs: [build, test]                                   # тільки після успішних build і test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'   # тільки push у main
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write                                      # дозвіл GITHUB_TOKEN пушити в GHCR
+    steps:
+      - uses: actions/checkout@v4
+      - name: Login to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build image tagged with commit SHA
+        run: docker build --build-arg IMAGE_TAG=${{ github.sha }} -t $IMAGE:${{ github.sha }} -t $IMAGE:latest ./pyapp
+      - name: Push image
+        run: |
+          docker push $IMAGE:${{ github.sha }}
+          docker push $IMAGE:latest
+      # Тестове середовище — контейнер pyapp-test з Watchtower, який сам підтягує новий :latest

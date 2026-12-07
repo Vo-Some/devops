@@ -4,8 +4,8 @@ import socket
 
 from flask import Flask, jsonify
 
-VERSION = "1.0"
-COLOR = "#2b6cb0"
+VERSION = "2.0"
+COLOR = "#2f855a"
 
 app = Flask(__name__)
 
